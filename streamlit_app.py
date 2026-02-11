@@ -1,5 +1,6 @@
 import datetime
 import random
+import sqlite3
 
 import altair as alt
 import numpy as np
@@ -17,10 +18,12 @@ st.write(
     """
 )
 
-# Load tickets from CSV file.
+# Load tickets from SQLite database.
 if "df" not in st.session_state:
-    # Read the CSV file
-    st.session_state.df = pd.read_csv("tickets.csv")
+    # Read data from SQLite
+    conn = sqlite3.connect("tickets.db")
+    st.session_state.df = pd.read_sql_query("SELECT * FROM tickets", conn)
+    conn.close()
 
 
 # Show a section to add a new ticket.
@@ -45,7 +48,7 @@ if submitted:
                 "Issue": issue,
                 "Status": "Open",
                 "Priority": priority,
-                "Date Submitted": today,
+                "Date_Submitted": today,
             }
         ]
     )
@@ -55,8 +58,15 @@ if submitted:
     st.dataframe(df_new, use_container_width=True, hide_index=True)
     st.session_state.df = pd.concat([df_new, st.session_state.df], axis=0)
     
-    # Save new ticket to CSV
-    st.session_state.df.to_csv("tickets.csv", index=False)
+    # Save new ticket to SQLite database
+    conn = sqlite3.connect("tickets.db")
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO tickets (ID, Issue, Status, Priority, Date_Submitted)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (df_new.iloc[0]['ID'], df_new.iloc[0]['Issue'], df_new.iloc[0]['Status'], df_new.iloc[0]['Priority'], df_new.iloc[0]['Date_Submitted']))
+    conn.commit()
+    conn.close()
     st.rerun()
 
 # Show section to view and edit existing tickets in a table.
@@ -89,14 +99,27 @@ edited_df = st.data_editor(
             required=True,
         ),
     },
-    # Disable editing the ID and Date Submitted columns.
-    disabled=["ID", "Date Submitted"],
+    # Disable editing the ID and Date_Submitted columns.
+    disabled=["ID", "Date_Submitted"],
 )
 
-# Save changes back to CSV and session state
+# Save changes back to SQLite database and session state
 if not edited_df.equals(st.session_state.df):
     st.session_state.df = edited_df
-    edited_df.to_csv("tickets.csv", index=False)
+    
+    # Update database with all current data
+    conn = sqlite3.connect("tickets.db")
+    cursor = conn.cursor()
+    cursor.execute('DELETE FROM tickets')
+    
+    for _, row in edited_df.iterrows():
+        cursor.execute('''
+            INSERT INTO tickets (ID, Issue, Status, Priority, Date_Submitted)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (row['ID'], row['Issue'], row['Status'], row['Priority'], row['Date_Submitted']))
+    
+    conn.commit()
+    conn.close()
     st.success("Alterações salvas com sucesso!")
 
 # Show some metrics and charts about the ticket.
@@ -116,7 +139,7 @@ status_plot = (
     alt.Chart(edited_df)
     .mark_bar()
     .encode(
-        x="month(Date Submitted):O",
+        x="month(Date_Submitted):O",
         y="count():Q",
         xOffset="Status:N",
         color="Status:N",
