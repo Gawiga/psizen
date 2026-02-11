@@ -17,52 +17,10 @@ st.write(
     """
 )
 
-# Create a random Pandas dataframe with existing tickets.
+# Load tickets from CSV file.
 if "df" not in st.session_state:
-
-    # Set seed for reproducibility.
-    np.random.seed(42)
-
-    # Make up some fake issue descriptions.
-    issue_descriptions = [
-        "Network connectivity issues in the office",
-        "Software application crashing on startup",
-        "Printer not responding to print commands",
-        "Email server downtime",
-        "Data backup failure",
-        "Login authentication problems",
-        "Website performance degradation",
-        "Security vulnerability identified",
-        "Hardware malfunction in the server room",
-        "Employee unable to access shared files",
-        "Database connection failure",
-        "Mobile application not syncing data",
-        "VoIP phone system issues",
-        "VPN connection problems for remote employees",
-        "System updates causing compatibility issues",
-        "File server running out of storage space",
-        "Intrusion detection system alerts",
-        "Inventory management system errors",
-        "Customer data not loading in CRM",
-        "Collaboration tool not sending notifications",
-    ]
-
-    # Generate the dataframe with 100 rows/tickets.
-    data = {
-        "ID": [f"TICKET-{i}" for i in range(1100, 1000, -1)],
-        "Issue": np.random.choice(issue_descriptions, size=100),
-        "Status": np.random.choice(["Open", "In Progress", "Closed"], size=100),
-        "Priority": np.random.choice(["High", "Medium", "Low"], size=100),
-        "Date Submitted": [
-            datetime.date(2023, 6, 1) + datetime.timedelta(days=random.randint(0, 182))
-            for _ in range(100)
-        ],
-    }
-    df = pd.DataFrame(data)
-
-    # Save the dataframe in session state (a dictionary-like object that persists across
-    # page runs). This ensures our data is persisted when the app updates.
-    st.session_state.df = df
+    # Read the CSV file
+    st.session_state.df = pd.read_csv("tickets.csv")
 
 
 # Show a section to add a new ticket.
@@ -96,6 +54,10 @@ if submitted:
     st.write("Ticket submitted! Here are the ticket details:")
     st.dataframe(df_new, use_container_width=True, hide_index=True)
     st.session_state.df = pd.concat([df_new, st.session_state.df], axis=0)
+    
+    # Save new ticket to CSV
+    st.session_state.df.to_csv("tickets.csv", index=False)
+    st.rerun()
 
 # Show section to view and edit existing tickets in a table.
 st.header("Existing tickets")
@@ -130,6 +92,12 @@ edited_df = st.data_editor(
     # Disable editing the ID and Date Submitted columns.
     disabled=["ID", "Date Submitted"],
 )
+
+# Save changes back to CSV and session state
+if not edited_df.equals(st.session_state.df):
+    st.session_state.df = edited_df
+    edited_df.to_csv("tickets.csv", index=False)
+    st.success("Alterações salvas com sucesso!")
 
 # Show some metrics and charts about the ticket.
 st.header("Statistics")
